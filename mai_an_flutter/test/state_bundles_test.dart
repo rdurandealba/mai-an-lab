@@ -218,10 +218,7 @@ void main() {
       kept.setLastModifiedSync(DateTime(2020));
       await iphone.autoExport();
       expect(kept.lastModifiedSync().isAfter(DateTime(2020)), isTrue);
-      expect(
-        Directory(musicDir).listSync().map((e) => e.path),
-        [kept.path],
-      );
+      expect(Directory(musicDir).listSync().map((e) => e.path), [kept.path]);
     });
 
     test('a failed boot snapshot is only logged', () async {
@@ -279,6 +276,47 @@ void main() {
         '# restored\n',
       );
       final repo = await LibraryRepository.open(dbPath);
+      expect((await repo.allTracks()).map((t) => t.title), ['New']);
+      await repo.close();
+    });
+
+    test('iPhone: a bundle dropped in Files → Mai An is restored; the '
+        'automatic snapshot beside it never is', () async {
+      final docs = '${dir.path}/Documents';
+      Directory('$docs/Music').createSync(recursive: true);
+      expect(bootImportDirs(documentsDir: docs), [docs]);
+      expect(bootImportDirs(), kAutoImportDirs);
+      Future<bool> iphoneBoot() => StateBundles.bootImport(
+        dataDir: dataDir,
+        dbPath: dbPath,
+        dirs: bootImportDirs(documentsDir: docs),
+      );
+
+      final other = '${dir.path}/other';
+      Directory(other).createSync();
+      await _makeDb('$other/library.db', ['New']);
+      File('$other/config.toml').writeAsStringSync('# restored\n');
+      final zip = await exportState(
+        dbPath: '$other/library.db',
+        configPath: '$other/config.toml',
+        outDir: other,
+      );
+      // The launch snapshot and a dated export: never imported.
+      File(zip).copySync('$docs/$kSnapshotName');
+      File(zip).copySync('$docs/Music/$kSnapshotName');
+      File(zip).copySync('$docs/${zip.split('/').last}');
+      expect(await iphoneBoot(), isFalse);
+      var repo = await LibraryRepository.open(dbPath);
+      expect((await repo.allTracks()).map((t) => t.title), ['Old']);
+      await repo.close();
+
+      // Renamed on purpose, as on Android: restored, then removed.
+      File(zip).copySync('$docs/$kAutoImportName');
+      expect(await iphoneBoot(), isTrue);
+      expect(File('$docs/$kAutoImportName').existsSync(), isFalse);
+      expect(File('$docs/$kSnapshotName').existsSync(), isTrue);
+      expect(File('$dataDir/.onboarded').readAsStringSync(), '1');
+      repo = await LibraryRepository.open(dbPath);
       expect((await repo.allTracks()).map((t) => t.title), ['New']);
       await repo.close();
     });

@@ -152,10 +152,19 @@ Future<void> main() async {
   // main.py `_heavy_init`: a state bundle left in Downloads replaces the
   // state before the library opens. Here before config.toml is read too,
   // so the restored settings apply from the first frame.
+  // On iPhone the bundle goes in Files → On My iPhone → Mai An.
   final imported =
       writable &&
-      Platform.isAndroid &&
-      await StateBundles.bootImport(dataDir: dataDir, dbPath: dbPath);
+      (Platform.isAndroid || Platform.isIOS) &&
+      await StateBundles.bootImport(
+        dataDir: dataDir,
+        dbPath: dbPath,
+        dirs: bootImportDirs(
+          documentsDir: Platform.isIOS
+              ? (await getApplicationDocumentsDirectory()).path
+              : null,
+        ),
+      );
   // main.py loads config.toml first, creating it from the template when
   // missing (ensure_config_exists).
   final settings = await ConfigController.load(ConfigStore(dataDir));
