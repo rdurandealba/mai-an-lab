@@ -168,6 +168,21 @@ abstract final class MaianNative {
   static Future<String?> requestNotificationPermission() =>
       _ios ? _invokeMobile('requestNotificationPermission') : Future.value();
 
+  /// iOS: `{notifications, microphone, camera, localNetwork}`, each
+  /// `granted`, `denied`, `restricted`, `provisional` or `notDetermined`.
+  /// Reading the local network status asks for it the first time
+  /// (PermissionStatus.swift). Null elsewhere.
+  static Future<Map<String, String>?> permissionStatuses() async {
+    if (!_ios) return null;
+    final r = await _invokeMobile<Map<Object?, Object?>>('permissionStatuses');
+    return r?.map((k, v) => MapEntry('$k', '$v'));
+  }
+
+  /// iOS: asks for one of [permissionStatuses]' permissions and returns its
+  /// status. Null elsewhere.
+  static Future<String?> requestPermission(String name) =>
+      _ios ? _invokeMobile('requestPermission', name) : Future.value();
+
   /// Embedded art (sidecar as fallback), downscaled to a JPEG in the app
   /// cache, cached per [key]. Null when the file has none.
   static Future<String?> resolveArtwork({

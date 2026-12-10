@@ -52,6 +52,10 @@
 	<string>Use the microphone when you speak to Jarvis.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Transcribe your spoken requests for Jarvis.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_maianprobe._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to your Mai An Companion on the local network to sync your library and transfer music.</string>
 	<key>UIApplicationSceneManifest</key>

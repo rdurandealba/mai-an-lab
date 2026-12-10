@@ -38,6 +38,12 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
         await MainActor.run { result(out) }
       }
       return
+    case "permissionStatuses":
+      PermissionStatus.read { result($0) }
+      return
+    case "requestPermission":
+      PermissionStatus.request(call.arguments as? String ?? "") { result($0) }
+      return
     case "deviceModel":
       result(DeviceHealth.modelName())
       return

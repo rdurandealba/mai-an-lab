@@ -1,6 +1,7 @@
 import AVFoundation
 import Darwin
 import Flutter
+import Network
 import UIKit
 import UserNotifications
 import XCTest
@@ -285,4 +286,37 @@ final class RunnerTests: XCTestCase {
   func testAppDelegateInstalledTheNotificationDelegate() {
     XCTAssertTrue(UNUserNotificationCenter.current().delegate === MaianNotifications.shared)
   }
+
+  // MARK: Permissions (PermissionStatus.swift)
+
+  func testPermissionStatusesCoverTheFourIphonePermissions() {
+    let reply = expectation(description: "statuses")
+    PermissionStatus.read(notifications: { $0("notDetermined") }) { m in
+      XCTAssertEqual(Set(m.keys), Set(PermissionStatus.names))
+      let known: Set<String> = ["granted", "denied", "restricted", "provisional", "notDetermined"]
+      for (k, v) in m { XCTAssertTrue(known.contains(v), "\(k)=\(v)") }
+      reply.fulfill()
+    }
+    wait(for: [reply], timeout: 10)
+  }
+
+  func testLocalNetworkRefusalIsRecognised() {
+    let denied = NWError.dns(DNSServiceErrorType(kDNSServiceErr_PolicyDenied))
+    XCTAssertEqual(LocalNetworkProbe.outcome(of: denied), "denied")
+    XCTAssertNil(LocalNetworkProbe.outcome(of: .dns(DNSServiceErrorType(kDNSServiceErr_NoSuchName))))
+    XCTAssertNil(LocalNetworkProbe.outcome(of: .posix(.ECONNREFUSED)))
+  }
+
+  func testCameraStatusNames() {
+    XCTAssertEqual(PermissionStatus.authorization(.authorized), "granted")
+    XCTAssertEqual(PermissionStatus.authorization(.denied), "denied")
+    XCTAssertEqual(PermissionStatus.authorization(.restricted), "restricted")
+    XCTAssertEqual(PermissionStatus.authorization(.notDetermined), "notDetermined")
+  }
+
+  func testTheProbeServiceIsDeclaredForBonjour() throws {
+    let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String])
+    XCTAssertTrue(services.contains(LocalNetworkProbe.serviceType))
+  }
+
 }
