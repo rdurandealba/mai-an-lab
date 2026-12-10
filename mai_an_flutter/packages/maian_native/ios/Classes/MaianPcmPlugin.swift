@@ -5,6 +5,7 @@ import UIKit
 
 public final class MaianPcmPlugin: NSObject, FlutterPlugin {
   private let network = NWPathMonitor()
+  let bonjour = BonjourBrowser()
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -14,6 +15,7 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
     let app = FlutterMethodChannel(name: "mai_an/app", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(plugin, channel: app)
     MaianNotifications.shared.channel = channel
+    plugin.bonjour.channel = channel
     MaianNotifications.install()
     plugin.network.start(queue: DispatchQueue(label: "lab.maian.path"))
   }
@@ -37,6 +39,14 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
         let out = await ArtworkResolver.resolve(path: path, sidecar: sidecar, key: key)
         await MainActor.run { result(out) }
       }
+      return
+    case "bonjourStart":
+      bonjour.start()
+      result(nil)
+      return
+    case "bonjourStop":
+      bonjour.stop()
+      result(nil)
       return
     case "permissionStatuses":
       PermissionStatus.read { result($0) }

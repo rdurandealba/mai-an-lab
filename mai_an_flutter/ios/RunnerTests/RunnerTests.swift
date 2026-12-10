@@ -319,4 +319,31 @@ final class RunnerTests: XCTestCase {
     XCTAssertTrue(services.contains(LocalNetworkProbe.serviceType))
   }
 
+
+  // MARK: Bonjour (BonjourBrowser.swift)
+
+  func testBonjourServiceBecomesABeacon() throws {
+    let txt = ["service": "mai_an_sync", "version": "1", "name": "Raúl’s Mac",
+               "ip": "10.0.0.9", "port": "8945", "role": "companion"]
+    let r = try XCTUnwrap(BonjourBrowser.report(name: "Raúl’s Mac", txt: txt, ip: "192.168.1.60"))
+    XCTAssertEqual(r["ip"] as? String, "192.168.1.60", "the address that answered wins")
+    XCTAssertEqual(r["port"] as? Int, 8945)
+    XCTAssertEqual(r["name"] as? String, "Raúl’s Mac")
+    XCTAssertEqual(r["role"] as? String, "companion")
+    XCTAssertEqual(r["service"] as? String, "mai_an_sync")
+    XCTAssertEqual(r["bonjour"] as? String, "Raúl’s Mac")
+    let fallback = BonjourBrowser.report(name: "Mac", txt: txt, ip: nil)
+    XCTAssertEqual(fallback?["ip"] as? String, "10.0.0.9")
+    XCTAssertNil(BonjourBrowser.report(name: "Mac", txt: ["ip": "1.2.3.4"], ip: nil))
+  }
+
+  func testResolvedAddressHasNoInterfaceSuffix() throws {
+    let host = NWEndpoint.Host("192.168.1.60")
+    XCTAssertEqual(BonjourBrowser.address(host), "192.168.1.60")
+  }
+
+  func testTheCompanionServiceIsDeclaredForBonjour() throws {
+    let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSBonjourServices") as? [String])
+    XCTAssertTrue(services.contains(BonjourBrowser.serviceType))
+  }
 }

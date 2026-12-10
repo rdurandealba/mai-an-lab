@@ -54,6 +54,7 @@
 	<string>Transcribe your spoken requests for Jarvis.</string>
 	<key>NSBonjourServices</key>
 	<array>
+		<string>_maian._tcp</string>
 		<string>_maianprobe._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>

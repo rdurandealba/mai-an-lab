@@ -34,6 +34,32 @@ abstract final class MaianNative {
 
   static final _network = StreamController<Map<String, Object?>>.broadcast();
 
+  static StreamController<Map<String, Object?>>? _bonjour;
+
+  /// iOS: Mac Companions found by Bonjour (BonjourBrowser.swift), as long
+  /// as the stream is listened to. Each event is the beacon's fields plus
+  /// `event` (`found` or `lost`) and `bonjour` (the service name). Empty
+  /// elsewhere: Android hears the UDP beacon.
+  static Stream<Map<String, Object?>> bonjourServices() {
+    if (!_ios) return const Stream.empty();
+    late final StreamController<Map<String, Object?>> c;
+    c = StreamController<Map<String, Object?>>(
+      onListen: () {
+        _bonjour?.close();
+        _bonjour = c;
+        _listen();
+        _invokeMobile<void>('bonjourStart');
+      },
+      onCancel: () {
+        if (identical(_bonjour, c)) {
+          _bonjour = null;
+          _invokeMobile<void>('bonjourStop');
+        }
+      },
+    );
+    return c.stream;
+  }
+
   /// The app's default network as Android sees it, pushed on every change
   /// once [soulseekWatchNetwork] is on (see [soulseekNetworkStatus]).
   static Stream<Map<String, Object?>> get soulseekNetworkChanges {
@@ -65,6 +91,10 @@ abstract final class MaianNative {
             job: a['job']?.toString() ?? '',
             action: a['action']?.toString() ?? '',
           ));
+        case 'bonjourFound':
+          _bonjour?.add({...a.cast<String, Object?>(), 'event': 'found'});
+        case 'bonjourLost':
+          _bonjour?.add({...a.cast<String, Object?>(), 'event': 'lost'});
         case 'soulseekNetwork':
           _network.add(a.cast<String, Object?>());
         case 'soulseekEngineEvent':
