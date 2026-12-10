@@ -2,6 +2,7 @@ import AVFoundation
 import Darwin
 import Flutter
 import UIKit
+import UserNotifications
 import XCTest
 @testable import maian_native
 
@@ -224,5 +225,64 @@ final class RunnerTests: XCTestCase {
     for androidOnly in ["battery_temp", "battery_health", "battery_cycles", "android", "sdk"] {
       XCTAssertNil(health[androidOnly])
     }
+  }
+
+  // MARK: Notifications (MaianNotifications.swift)
+
+  func testAlertCardCarriesItsRouteAndButton() throws {
+    let (req, category) = MaianNotifications.request(
+      id: MaianNotifications.alertId("playback_error"), title: "Playback stopped",
+      body: "Couldn't play it", navigate: "home", actionLabel: "Retry",
+      actionTarget: "downloads:retry", sound: true)
+    XCTAssertEqual(req.identifier, "alert.playback_error")
+    XCTAssertEqual(req.content.title, "Playback stopped")
+    XCTAssertEqual(req.content.userInfo["maian.navigate"] as? String, "home")
+    XCTAssertEqual(req.content.userInfo["maian.actionTarget"] as? String, "downloads:retry")
+    XCTAssertNotNil(req.content.sound)
+    let c = try XCTUnwrap(category)
+    XCTAssertEqual(req.content.categoryIdentifier, c.identifier)
+    XCTAssertEqual(c.actions.map(\.title), ["Retry"])
+    XCTAssertEqual(c.actions.first?.identifier, MaianNotifications.navigateAction)
+  }
+
+  func testSummaryWithoutButtonHasNoCategory() {
+    let (req, category) = MaianNotifications.request(
+      id: MaianNotifications.progressId("sync"), title: "Sending to Mac",
+      body: "Sent 3 tracks", navigate: MaianNotifications.defaultTarget(job: "sync"),
+      actionLabel: "", actionTarget: "", sound: false)
+    XCTAssertNil(category)
+    XCTAssertEqual(req.identifier, "progress.sync")
+    XCTAssertNil(req.content.sound)
+    XCTAssertEqual(req.content.userInfo["maian.navigate"] as? String, "sync")
+  }
+
+  func testJobCardsOpenTheSameScreensAsAndroid() {
+    // ProgressNotifications.kt navigateTargetFor.
+    XCTAssertEqual(MaianNotifications.defaultTarget(job: "download"), "downloads")
+    XCTAssertEqual(MaianNotifications.defaultTarget(job: "sync"), "sync")
+    XCTAssertEqual(MaianNotifications.defaultTarget(job: "dsp"), "audio")
+    XCTAssertEqual(MaianNotifications.defaultTarget(job: "metadata"), "workbench")
+    XCTAssertEqual(MaianNotifications.defaultTarget(job: "analysis"), "home")
+  }
+
+  func testTapBeforeDartListensWaitsForIt() {
+    let n = MaianNotifications()
+    n.deliver("downloads")
+    func take() -> String? {
+      var out: String?
+      let reply = expectation(description: "take")
+      _ = n.handle(FlutterMethodCall(methodName: "takePendingNavigate", arguments: nil)) {
+        out = $0 as? String
+        reply.fulfill()
+      }
+      wait(for: [reply], timeout: 1)
+      return out
+    }
+    XCTAssertEqual(take(), "downloads")
+    XCTAssertNil(take(), "a cold-start tap is routed once")
+  }
+
+  func testAppDelegateInstalledTheNotificationDelegate() {
+    XCTAssertTrue(UNUserNotificationCenter.current().delegate === MaianNotifications.shared)
   }
 }

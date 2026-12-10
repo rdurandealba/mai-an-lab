@@ -934,6 +934,12 @@ class _MaiAnAppState extends State<MaiAnApp> {
     // Not when Stay reachable started the app with no screen.
     ProgressNotifier.appInForeground =
         !(widget.syncHost?.inBackground ?? false);
+    // iOS: not at launch, but when a download, transfer or analysis first
+    // shows progress (Android asks in _requestPermissions).
+    if (Platform.isIOS) {
+      ProgressNotifier.askPermission =
+          MaianNative.requestNotificationPermission;
+    }
     _lifecycle = AppLifecycleListener(
       onHide: () {
         // D5: no linger. Disconnects now, or once moving files finish.

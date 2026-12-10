@@ -13,6 +13,8 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
     registrar.addMethodCallDelegate(plugin, channel: channel)
     let app = FlutterMethodChannel(name: "mai_an/app", binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(plugin, channel: app)
+    MaianNotifications.shared.channel = channel
+    MaianNotifications.install()
     plugin.network.start(queue: DispatchQueue(label: "lab.maian.path"))
   }
 
@@ -21,6 +23,7 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    if MaianNotifications.shared.handle(call, result: result) { return }
     switch call.method {
     case "resolveArtwork":
       guard let args = call.arguments as? [String: Any] else {

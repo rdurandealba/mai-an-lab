@@ -20,6 +20,7 @@ abstract final class MaianNative {
   /// The real OS, not `defaultTargetPlatform`, which widget tests report
   /// as Android: there the channel has no messenger.
   static bool get _android => !kIsWeb && Platform.isAndroid;
+  static bool get _ios => !kIsWeb && Platform.isIOS;
 
   static final _actions = StreamController<NotificationAction>.broadcast();
   static bool _listening = false;
@@ -52,8 +53,10 @@ abstract final class MaianNative {
   }
 
   static void _listen() {
-    if (_listening || !_android) return;
+    if (_listening || !(_android || _ios)) return;
     _listening = true;
+    // MaianNotifications.swift holds taps until Dart says it listens.
+    if (_ios) _channel.invokeMethod<void>('notificationListen').ignore();
     _channel.setMethodCallHandler((call) async {
       final a = (call.arguments as Map?) ?? const {};
       switch (call.method) {
@@ -153,7 +156,17 @@ abstract final class MaianNative {
 
   /// A notification tap that launched the app before Dart was listening.
   static Future<String?> takePendingNavigate() =>
-      _invoke('takePendingNavigate');
+      _invokeMobile('takePendingNavigate');
+
+  /// iOS: whether this app may post notifications (`granted`, `denied`,
+  /// `notDetermined`, `provisional`). Null elsewhere.
+  static Future<String?> notificationPermission() =>
+      _ios ? _invokeMobile('notificationPermission') : Future.value();
+
+  /// iOS: asks once (iOS shows the prompt only while `notDetermined`) and
+  /// returns [notificationPermission]. Null elsewhere.
+  static Future<String?> requestNotificationPermission() =>
+      _ios ? _invokeMobile('requestNotificationPermission') : Future.value();
 
   /// Embedded art (sidecar as fallback), downscaled to a JPEG in the app
   /// cache, cached per [key]. Null when the file has none.
@@ -175,7 +188,8 @@ abstract final class MaianNative {
   /// One progress notification per [job]. While any job is running the
   /// Kotlin holds LibraryTaskService in the foreground (the job survives the
   /// screen going off) and shows the progress there; [done] ends the job and
-  /// leaves a summary, or removes it when [content] is empty.
+  /// leaves a summary, or removes it when [content] is empty. iOS has no
+  /// ongoing cards: MaianNotifications.swift posts only the summary.
   static Future<void> showProgressNotification({
     required String job,
     required String title,
@@ -186,17 +200,19 @@ abstract final class MaianNative {
     required bool cancellable,
     String? actionLabel,
     String? actionTarget,
-  }) => _invoke<Object?>('showProgressNotification', {
-    'job': job,
-    'title': title,
-    'content': content,
-    'progress': progress,
-    'total': total,
-    'done': done,
-    'cancellable': cancellable,
-    'actionLabel': actionLabel,
-    'actionTarget': actionTarget,
-  });
+  }) => _ios && !done
+      ? Future.value()
+      : _invokeMobile<Object?>('showProgressNotification', {
+          'job': job,
+          'title': title,
+          'content': content,
+          'progress': progress,
+          'total': total,
+          'done': done,
+          'cancellable': cancellable,
+          'actionLabel': actionLabel,
+          'actionTarget': actionTarget,
+        });
 
   static Future<void> showAlert({
     required String key,
@@ -207,7 +223,7 @@ abstract final class MaianNative {
     String? actionLabel,
     String? actionTarget,
     bool urgent = false,
-  }) => _invoke<Object?>('showAlertNotification', {
+  }) => _invokeMobile<Object?>('showAlertNotification', {
     'key': key,
     'icon': icon,
     'title': title,
@@ -219,7 +235,7 @@ abstract final class MaianNative {
   });
 
   static Future<void> cancelAlert(String key) =>
-      _invoke<Object?>('cancelAlertNotification', {'key': key});
+      _invokeMobile<Object?>('cancelAlertNotification', {'key': key});
 
   /// Mobile decode of [path] to raw int16 LE mono PCM (22050 Hz, up to
   /// 120 s from the middle) in the app cache: (output file, sample rate).
