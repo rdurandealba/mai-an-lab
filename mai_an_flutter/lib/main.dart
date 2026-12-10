@@ -189,7 +189,7 @@ Future<void> main() async {
   final searchHistory = SearchHistoryStore(dataDir);
   final cachePruner = CachePruner(
     dataDir,
-    nativeArtworkCacheDir: Platform.isAndroid
+    nativeArtworkCacheDir: Platform.isAndroid || Platform.isIOS
         ? () async => '${(await getTemporaryDirectory()).path}/np_art'
         : null,
   );

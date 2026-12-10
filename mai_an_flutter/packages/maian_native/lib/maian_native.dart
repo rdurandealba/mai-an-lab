@@ -11,8 +11,8 @@ typedef NotificationAction = ({String job, String action});
 /// Dart side of FletAudioServicePlugin.kt. Same channel name and method names
 /// as the Flet extension, because it is the same Kotlin.
 ///
-/// iOS implements PCM decoding and playback effects. Android services return
-/// null or do nothing on other platforms, so desktop
+/// iOS implements PCM decoding, playback effects and embedded artwork.
+/// Android services return null or do nothing on other platforms, so desktop
 /// tests and `flutter run -d macos` don't need a fake.
 abstract final class MaianNative {
   static const _channel = MethodChannel('com.flet.flet_audio_service/decode');
@@ -159,8 +159,11 @@ abstract final class MaianNative {
     required String path,
     String? sidecar,
     required String key,
-  }) =>
-      _invoke('resolveArtwork', {'path': path, 'sidecar': sidecar, 'key': key});
+  }) => _invokeMobile('resolveArtwork', {
+    'path': path,
+    'sidecar': sidecar,
+    'key': key,
+  });
 
   /// Drops audio_service's foreground state and wakelock, which its own
   /// stop() can't do (see releasePlaybackService in the Kotlin).
@@ -283,6 +286,18 @@ abstract final class MaianNative {
       limiterDb: (r['limiter'] as num?)?.toDouble() ?? 0,
       active: r['active'] == true,
     );
+  }
+
+  /// [_invoke], and on iOS too, for the calls MaianPcmPlugin.swift answers
+  /// the way the Kotlin does (resolveArtwork: ArtworkResolver.swift).
+  static Future<T?> _invokeMobile<T>(String method, [Object? args]) async {
+    if (kIsWeb || !Platform.isIOS) return _invoke<T>(method, args);
+    try {
+      return await _channel.invokeMethod<T>(method, args);
+    } catch (e) {
+      debugPrint('MaianNative.$method failed: $e');
+      return null;
+    }
   }
 
   static Future<T?> _invoke<T>(String method, [Object? args]) async {

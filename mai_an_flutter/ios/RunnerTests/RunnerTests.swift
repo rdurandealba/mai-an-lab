@@ -54,4 +54,136 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(pcm.count, 22_050 * MemoryLayout<Int16>.size)
     XCTAssertTrue(pcm.contains(where: { $0 != 0 }))
   }
+
+  // MARK: Embedded artwork (resolveArtwork, as on Android)
+
+  private func png(side: Int, red: CGFloat) throws -> Data {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 1
+    let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format)
+      .image { ctx in
+        UIColor(red: red, green: 0.2, blue: 0.4, alpha: 1).setFill()
+        ctx.fill(CGRect(x: 0, y: 0, width: side, height: side))
+      }
+    return try XCTUnwrap(image.pngData())
+  }
+
+  private func be32(_ v: Int) -> Data { withUnsafeBytes(of: UInt32(v).bigEndian) { Data($0) } }
+
+  private func pictureBlock(type: Int, image: Data, last: Bool) -> Data {
+    var body = be32(type) + be32(9) + Data("image/png".utf8) + be32(0)
+    body += be32(0) + be32(0) + be32(0) + be32(0) + be32(image.count) + image
+    let header = Data([(last ? 0x80 : 0) | 6, UInt8(body.count >> 16 & 0xff),
+                       UInt8(body.count >> 8 & 0xff), UInt8(body.count & 0xff)])
+    return header + body
+  }
+
+  /// A FLAC file's metadata: STREAMINFO, a back-cover picture, then the
+  /// front cover; optionally behind an ID3v2 tag.
+  private func flacFile(front: Data, back: Data, id3: Bool = false) throws -> URL {
+    var bytes = Data()
+    if id3 { bytes += Data("ID3".utf8) + Data([4, 0, 0, 0, 0, 0, 20]) + Data(count: 20) }
+    bytes += Data("fLaC".utf8) + Data([0x00, 0, 0, 34]) + Data(count: 34)
+    bytes += pictureBlock(type: 4, image: back, last: false)
+    bytes += pictureBlock(type: 3, image: front, last: true)
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString).appendingPathExtension("flac")
+    try bytes.write(to: url)
+    return url
+  }
+
+  private func pixelSize(_ path: String) throws -> CGSize {
+    let image = try XCTUnwrap(UIImage(contentsOfFile: path))
+    return CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+  }
+
+  func testFlacFrontCoverIsPreferredAndScaled() async throws {
+    let front = try png(side: 1024, red: 0.9)
+    let file = try flacFile(front: front, back: try png(side: 64, red: 0.1))
+    defer { try? FileManager.default.removeItem(at: file) }
+    XCTAssertEqual(ArtworkResolver.flacPicture(file.path), front)
+    let key = UUID().uuidString
+    let out = await ArtworkResolver.resolve(path: file.path, sidecar: nil, key: key)
+    let path = try XCTUnwrap(out)
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    XCTAssertTrue(path.hasPrefix(ArtworkResolver.cacheDirectory().path))
+    XCTAssertEqual(try pixelSize(path), CGSize(width: 512, height: 512))
+  }
+
+  func testFlacBehindAnId3TagStillHasItsCover() throws {
+    let front = try png(side: 32, red: 0.5)
+    let file = try flacFile(front: front, back: try png(side: 16, red: 0.1), id3: true)
+    defer { try? FileManager.default.removeItem(at: file) }
+    XCTAssertEqual(ArtworkResolver.flacPicture(file.path), front)
+  }
+
+  func testM4aArtworkIsReadThroughAVFoundation() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let source = dir.appendingPathComponent("tone.caf")
+    let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1))
+    let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+    buffer.frameLength = buffer.frameCapacity
+    try AVAudioFile(forWriting: source, settings: format.settings).write(from: buffer)
+    let art = AVMutableMetadataItem()
+    art.identifier = .commonIdentifierArtwork
+    art.dataType = kCMMetadataBaseDataType_PNG as String
+    art.value = try png(side: 48, red: 0.7) as NSData
+    let export = try XCTUnwrap(
+      AVAssetExportSession(asset: AVURLAsset(url: source), presetName: AVAssetExportPresetAppleM4A))
+    let m4a = dir.appendingPathComponent("tone.m4a")
+    export.metadata = [art]
+    try await export.export(to: m4a, as: .m4a)
+    let data = await ArtworkResolver.embeddedPicture(m4a.path)
+    XCTAssertNotNil(data.flatMap { UIImage(data: $0) })
+  }
+
+  func testFolderCoverIsUsedWhenTheFileHasNone() async throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let audio = dir.appendingPathComponent("track.mp3")
+    try Data(count: 128).write(to: audio)
+    let cover = dir.appendingPathComponent("cover.png")
+    try png(side: 100, red: 0.3).write(to: cover)
+    let out = await ArtworkResolver.resolve(
+      path: audio.path, sidecar: cover.path, key: UUID().uuidString)
+    let path = try XCTUnwrap(out)
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    XCTAssertEqual(try pixelSize(path), CGSize(width: 100, height: 100))
+    let none = await ArtworkResolver.resolve(path: audio.path, sidecar: nil, key: UUID().uuidString)
+    XCTAssertNil(none)
+  }
+
+  func testCachedArtworkIsRefreshedAfterTheFileChanges() async throws {
+    let file = try flacFile(front: try png(side: 40, red: 0.9), back: try png(side: 8, red: 0.1))
+    defer { try? FileManager.default.removeItem(at: file) }
+    let key = UUID().uuidString
+    let first = await ArtworkResolver.resolve(path: file.path, sidecar: nil, key: key)
+    let path = try XCTUnwrap(first)
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    XCTAssertEqual(try pixelSize(path), CGSize(width: 40, height: 40))
+    // A tag edit: new cover, newer file.
+    let edited = try flacFile(front: try png(side: 60, red: 0.2), back: try png(side: 8, red: 0.1))
+    try FileManager.default.removeItem(at: file)
+    try FileManager.default.moveItem(at: edited, to: file)
+    try FileManager.default.setAttributes(
+      [.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: file.path)
+    let second = await ArtworkResolver.resolve(path: file.path, sidecar: nil, key: key)
+    XCTAssertEqual(second, path)
+    XCTAssertEqual(try pixelSize(path), CGSize(width: 60, height: 60))
+  }
+
+  func testPluginAnswersResolveArtwork() throws {
+    let plugin = MaianPcmPlugin()
+    let reply = expectation(description: "artwork")
+    plugin.handle(FlutterMethodCall(methodName: "resolveArtwork", arguments: [
+      "path": "/nonexistent/track.flac", "sidecar": NSNull(), "key": UUID().uuidString,
+    ])) { value in
+      XCTAssertNil(value)
+      reply.fulfill()
+    }
+    wait(for: [reply], timeout: 5)
+  }
 }

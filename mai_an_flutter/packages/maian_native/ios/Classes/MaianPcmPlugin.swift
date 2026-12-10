@@ -22,6 +22,19 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
+    case "resolveArtwork":
+      guard let args = call.arguments as? [String: Any] else {
+        result(nil)
+        return
+      }
+      let path = args["path"] as? String ?? ""
+      let sidecar = args["sidecar"] as? String
+      let key = args["key"] as? String ?? path
+      Task.detached(priority: .utility) {
+        let out = await ArtworkResolver.resolve(path: path, sidecar: sidecar, key: key)
+        await MainActor.run { result(out) }
+      }
+      return
     case "deviceModel":
       result(UIDevice.current.model)
       return
