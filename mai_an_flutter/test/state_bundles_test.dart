@@ -198,6 +198,32 @@ void main() {
       expect(Directory(downloads).listSync(), hasLength(1));
     });
 
+    test('the iPhone boot snapshot: written in the temporary folder, kept '
+        'in Files under Music, replaced on each launch', () async {
+      // main.dart on iOS: bundleDir is the temporary folder; the library
+      // folder is Documents/Music, which Files shows.
+      final tmp = Directory('${dir.path}/tmp')..createSync();
+      final iphone = StateBundles(
+        dataDir: dataDir,
+        dbPath: dbPath,
+        library: library,
+        config: config,
+        libraryFolder: () async => musicDir,
+        bundleDir: () => tmp.path,
+      );
+      expect(await iphone.autoExport(), '${tmp.path}/$kSnapshotName');
+      final kept = File('$musicDir/$kSnapshotName');
+      expect(inspectBundle(kept.path)['auto_snapshot'], isTrue);
+
+      kept.setLastModifiedSync(DateTime(2020));
+      await iphone.autoExport();
+      expect(kept.lastModifiedSync().isAfter(DateTime(2020)), isTrue);
+      expect(
+        Directory(musicDir).listSync().map((e) => e.path),
+        [kept.path],
+      );
+    });
+
     test('a failed boot snapshot is only logged', () async {
       // Neither folder can be made: under a file.
       final b = StateBundles(

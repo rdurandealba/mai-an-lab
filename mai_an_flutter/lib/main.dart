@@ -804,8 +804,9 @@ Future<void> main() async {
   }
   unawaited(cachePruner.pruneIfDue());
   // main.py `_auto_export_state_snapshot`, fire and forget. On the phone
-  // only: desktop runs are development until phase 8 (§7).
-  if (Platform.isAndroid) unawaited(bundles?.autoExport());
+  // only: desktop runs are development until phase 8 (§7). On iOS the copy
+  // lands in Files → Mai An → Music.
+  if (Platform.isAndroid || Platform.isIOS) unawaited(bundles?.autoExport());
 }
 
 /// Permissions first, as the Flet extension did (`_requestRuntimePermissions`
