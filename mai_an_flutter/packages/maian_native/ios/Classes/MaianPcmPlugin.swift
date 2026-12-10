@@ -44,6 +44,13 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
     case "requestPermission":
       PermissionStatus.request(call.arguments as? String ?? "") { result($0) }
       return
+    case "shareFile":
+      let path = call.arguments as? String ?? ""
+      Task { @MainActor in FileShare.share(path: path) { result($0) } }
+      return
+    case "appName":
+      result(FileShare.appName())
+      return
     case "deviceModel":
       result(DeviceHealth.modelName())
       return

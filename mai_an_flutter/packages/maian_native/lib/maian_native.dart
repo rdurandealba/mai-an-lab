@@ -183,6 +183,16 @@ abstract final class MaianNative {
   static Future<String?> requestPermission(String name) =>
       _ios ? _invokeMobile('requestPermission', name) : Future.value();
 
+  /// iOS: the share sheet for the file at [path] (FileShare.swift). True
+  /// when something was shared. False elsewhere.
+  static Future<bool> shareFile(String path) async =>
+      _ios && await _invokeMobile<bool>('shareFile', path) == true;
+
+  /// iOS: the app's name as Files shows its folder ("Mai An"). Null
+  /// elsewhere.
+  static Future<String?> appName() =>
+      _ios ? _invokeMobile('appName') : Future.value();
+
   /// Embedded art (sidecar as fallback), downscaled to a JPEG in the app
   /// cache, cached per [key]. Null when the file has none.
   static Future<String?> resolveArtwork({
