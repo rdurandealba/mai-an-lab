@@ -36,7 +36,10 @@ public final class MaianPcmPlugin: NSObject, FlutterPlugin {
       }
       return
     case "deviceModel":
-      result(UIDevice.current.model)
+      result(DeviceHealth.modelName())
+      return
+    case "deviceHealth":
+      Task { @MainActor in result(DeviceHealth.read()) }
       return
     case "sealSecret", "openSecret":
       guard let input = call.arguments as? String else {

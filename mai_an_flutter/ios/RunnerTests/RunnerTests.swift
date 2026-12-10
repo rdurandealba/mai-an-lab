@@ -10,8 +10,9 @@ final class RunnerTests: XCTestCase {
     let plugin = MaianPcmPlugin()
     let reply = expectation(description: "device model")
     plugin.handle(FlutterMethodCall(methodName: "deviceModel", arguments: nil)) { value in
-      XCTAssertEqual(value as? String, UIDevice.current.model)
-      XCTAssertFalse(UIDevice.current.model.isEmpty)
+      // The simulated iPhone 17's marketing name, as Android sends "Pixel 9 Pro".
+      XCTAssertEqual(value as? String, DeviceHealth.modelName())
+      XCTAssertTrue((value as? String)?.hasPrefix("iPhone") == true)
       reply.fulfill()
     }
     wait(for: [reply], timeout: 1)
@@ -185,5 +186,43 @@ final class RunnerTests: XCTestCase {
       reply.fulfill()
     }
     wait(for: [reply], timeout: 5)
+  }
+
+  // MARK: Device health for the Mac (deviceHealth, as on Android)
+
+  func testModelNamesCoverRaulsPhoneAndFallBack() {
+    XCTAssertEqual(DeviceHealth.name(for: "iPhone17,2"), "iPhone 16 Pro Max")
+    XCTAssertEqual(DeviceHealth.name(for: "iPhone18,3"), "iPhone 17")
+    XCTAssertNil(DeviceHealth.name(for: "iPhone99,9"))
+    XCTAssertTrue(DeviceHealth.identifier().hasPrefix("iPhone"))
+    XCTAssertNotEqual(DeviceHealth.modelName(), "iPhone")
+  }
+
+  func testDeviceHealthUsesTheAndroidKeys() throws {
+    let plugin = MaianPcmPlugin()
+    let reply = expectation(description: "health")
+    var health: [String: Any] = [:]
+    plugin.handle(FlutterMethodCall(methodName: "deviceHealth", arguments: nil)) { value in
+      health = value as? [String: Any] ?? [:]
+      reply.fulfill()
+    }
+    wait(for: [reply], timeout: 5)
+    XCTAssertEqual(health["manufacturer"] as? String, "Apple")
+    XCTAssertEqual(health["model"] as? String, DeviceHealth.modelName())
+    let free = try XCTUnwrap(health["storage_free"] as? NSNumber).int64Value
+    let total = try XCTUnwrap(health["storage_total"] as? NSNumber).int64Value
+    XCTAssertGreaterThan(total, free)
+    XCTAssertGreaterThan(free, 0)
+    XCTAssertEqual(
+      (health["mem_total"] as? NSNumber)?.uint64Value, ProcessInfo.processInfo.physicalMemory)
+    XCTAssertNotNil(health["power_save"] as? Bool)
+    XCTAssertNotNil(health["thermal"] as? Int)
+    // The simulator reports its battery as unknown; a phone always has both.
+    if let level = health["battery_level"] as? Int {
+      XCTAssertTrue((0...100).contains(level))
+    }
+    for androidOnly in ["battery_temp", "battery_health", "battery_cycles", "android", "sdk"] {
+      XCTAssertNil(health[androidOnly])
+    }
   }
 }

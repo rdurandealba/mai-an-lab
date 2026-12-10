@@ -139,9 +139,11 @@ abstract final class MaianNative {
   /// Health page: `{battery_level, charging, plugged, battery_temp,
   /// battery_health, battery_cycles?, storage_free, storage_total,
   /// mem_total, mem_free, power_save, thermal?, model, manufacturer,
-  /// android, sdk}`. Null off Android.
+  /// android, sdk}`. iOS (DeviceHealth.swift) leaves out what it can't
+  /// read: battery temperature, health, cycles, the charger and the OS
+  /// keys. Null off Android and iOS.
   static Future<Map<String, Object?>?> deviceHealth() async {
-    final r = await _invoke<Map<Object?, Object?>>('deviceHealth');
+    final r = await _invokeMobile<Map<Object?, Object?>>('deviceHealth');
     return r?.cast<String, Object?>();
   }
 
@@ -289,7 +291,8 @@ abstract final class MaianNative {
   }
 
   /// [_invoke], and on iOS too, for the calls MaianPcmPlugin.swift answers
-  /// the way the Kotlin does (resolveArtwork: ArtworkResolver.swift).
+  /// the way the Kotlin does (resolveArtwork: ArtworkResolver.swift;
+  /// deviceHealth: DeviceHealth.swift).
   static Future<T?> _invokeMobile<T>(String method, [Object? args]) async {
     if (kIsWeb || !Platform.isIOS) return _invoke<T>(method, args);
     try {
