@@ -1716,17 +1716,21 @@ void main() {
     final dylib = File(
       '../maian_p2p/target/release/libmaian_p2p.${Platform.isMacOS ? 'dylib' : 'so'}',
     );
+    // Naming the household makes its key: never in the login Keychain here.
+    late _MemoryVault vault;
     setUp(() async {
       if (!dylib.existsSync()) return;
       await ui.stop();
       await srv.stop();
       final home = MaiAnHome('${tmp.path}/home2');
+      vault = _MemoryVault();
       srv = CompanionServer(
         home: home,
         settings: Settings.load(home),
         port: 0,
         pin: '4821',
         deviceName: 'Friends Mac',
+        downloadCredentialVault: vault,
         trustLoopback: false,
         beaconUdpPort: 0,
         beaconTargets: const [],
@@ -1759,10 +1763,17 @@ void main() {
       expect(r.json['friends'], isEmpty);
       // The page never sees the endpoint's secret.
       expect(r.text, isNot(contains('${srv.settings.get('friend_secret')}')));
+      expect(vault.stored, isEmpty);
 
       r = await fri('name', {'name': '  The Mitsas  '});
       expect(r.status, 200, reason: r.text);
       expect(r.json['name'], 'The Mitsas');
+      // The key it made is in this test's vault.
+      expect(vault.stored.keys, [householdKeyName]);
+      expect(
+        HouseholdKey.decode(vault.stored[householdKeyName])?.id,
+        srv.downloadCredentials.key!.id,
+      );
       r = await fri('add', {'link': 'maian://friend?nonsense'});
       expect(r.status, 409);
       expect(r.text, isNot(contains('Exception')));
