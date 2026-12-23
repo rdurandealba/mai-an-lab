@@ -70,6 +70,9 @@ Future<(Process, int, StringBuffer)> _serve(String home) async {
     home,
     '--receive-dir',
     '$home-recv',
+    // Not this checkout's app: the state reads android/key.properties.
+    '--flutter-project',
+    '$home-app',
   ], workingDirectory: '../mai_an_mac');
   final out = StringBuffer();
   proc.stdout.transform(utf8.decoder).listen(out.write);
@@ -78,6 +81,7 @@ Future<(Process, int, StringBuffer)> _serve(String home) async {
     if (out.toString().contains('Waiting for the phone')) break;
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }
+  expect('$out', contains('Phone app from  $home-app\n'));
   final state = await _page(home, 'GET', '/api/state');
   return (proc, state['port']! as int, out);
 }

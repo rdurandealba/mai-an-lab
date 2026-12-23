@@ -26,6 +26,9 @@ void main() {
         '--udp-port=0',
         '--home=${tmp.path}',
         '--receive-dir=${tmp.path}/in',
+        // The second one asks the first for its state, which reads the
+        // signing key's settings of the app it builds: not this checkout's.
+        '--flutter-project=${tmp.path}/app',
       ]);
       unawaited(p.stdout.drain<void>());
       return (p, p.stderr.transform(utf8.decoder).join());

@@ -94,6 +94,9 @@ class _Mac {
       home,
       '--receive-dir',
       recv,
+      // Not this checkout's app: the state reads android/key.properties.
+      '--flutter-project',
+      '$root/app',
     ], workingDirectory: '../mai_an_mac');
     final out = StringBuffer();
     proc.stdout.transform(utf8.decoder).listen(out.write);
@@ -111,6 +114,7 @@ class _Mac {
       started.completeError(StateError('maian did not start:\n$out'));
     }());
     await started.future;
+    expect('$out', contains('Phone app from  $root/app\n'));
     final uiPort = int.parse(File('$home/ui.port').readAsStringSync());
     final http = HttpClient();
     final req = await http.getUrl(
