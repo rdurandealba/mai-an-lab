@@ -739,7 +739,7 @@ void main() {
       final home = MaiAnHome('${tmp.path}/home2');
       final s = CompanionServer(
         home: home,
-        settings: Settings.load(home),
+        settings: Settings.load(home)..set('receive_dir', '${tmp.path}/recv2'),
         port: 0,
         beaconUdpPort: 0,
         beaconTargets: const [],
@@ -758,7 +758,7 @@ void main() {
       final home = MaiAnHome('${tmp.path}/home3');
       final s = CompanionServer(
         home: home,
-        settings: Settings.load(home),
+        settings: Settings.load(home)..set('receive_dir', '${tmp.path}/recv3'),
         port: 0,
         beaconUdpPort: 0,
         beaconTargets: const [],
@@ -779,6 +779,7 @@ void main() {
       expect(shown, hasLength(1));
       final st = await s.snapshot();
       expect(st['headless'], true);
+      expect(st['receive_dir'], '${tmp.path}/recv3');
       expect((st['install'] as Map)['ffmpeg'], contains('ffmpeg'));
     });
 
@@ -806,7 +807,8 @@ void main() {
       final vault = _MemoryVault();
       final locked = CompanionServer(
         home: home,
-        settings: Settings.load(home),
+        settings: Settings.load(home)
+          ..set('receive_dir', '${tmp.path}/recv-f1'),
         port: 0,
         beaconUdpPort: 0,
         beaconTargets: const [],
@@ -823,6 +825,7 @@ void main() {
       expect(locked.role, DeviceRole.server);
       final st = await locked.snapshot();
       expect(st['server_only'], true);
+      expect(st['receive_dir'], '${tmp.path}/recv-f1');
       expect(st['providers'], false);
       expect(locked.soulseekUnavailable, CompanionServer.serverNoDownload);
 
@@ -1130,6 +1133,27 @@ void main() {
       expect(File('${tmp.path}/recv/x.flac').existsSync(), true);
       r = await push('empty.flac', {}, [], token);
       expect(r.status, 400);
+    });
+
+    // By name only: nothing here looks inside the real Music folder.
+    test('where they go: the chosen folder, the first one here, else '
+        'Music/MaiAn', () {
+      final home = MaiAnHome('${tmp.path}/home-recv');
+      final s = CompanionServer(
+        home: home,
+        settings: Settings.load(home),
+        port: 0,
+        beaconUdpPort: 0,
+        beaconTargets: const [],
+        downloadCredentialVault: _MemoryVault(),
+      );
+      expect(home.defaultReceiveDir, endsWith('/Music/MaiAn'));
+      expect(s.receiveDir, home.defaultReceiveDir);
+      final own = Directory('${tmp.path}/own')..createSync();
+      s.locations.add(own.path, scanNow: false);
+      expect(s.receiveDir, own.path);
+      s.settings.set('receive_dir', '${tmp.path}/chosen');
+      expect(s.receiveDir, '${tmp.path}/chosen');
     });
 
     test('state bundles are saved to the backups folder', () async {
@@ -1726,7 +1750,7 @@ void main() {
       vault = _MemoryVault();
       srv = CompanionServer(
         home: home,
-        settings: Settings.load(home),
+        settings: Settings.load(home)..set('receive_dir', '${tmp.path}/recv2'),
         port: 0,
         pin: '4821',
         deviceName: 'Friends Mac',
@@ -1873,6 +1897,7 @@ void main() {
       expect(r.json['incoming'], isEmpty);
       expect(r.json['outgoing'], isEmpty);
       final st = await srv.snapshot();
+      expect(st['receive_dir'], '${tmp.path}/recv2');
       expect((st['friends'] as Map)['shared_new'], 0);
       expect((st['friends'] as Map)['can_add_shared'], isFalse);
       r = await fri('share/get', {'playlist': 999999});

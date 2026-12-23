@@ -68,6 +68,8 @@ Future<(Process, int, StringBuffer)> _serve(String home) async {
     '4821',
     '--home',
     home,
+    '--receive-dir',
+    '$home-recv',
   ], workingDirectory: '../mai_an_mac');
   final out = StringBuffer();
   proc.stdout.transform(utf8.decoder).listen(out.write);

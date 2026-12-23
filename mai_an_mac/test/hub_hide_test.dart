@@ -19,7 +19,7 @@ void main() {
     home = MaiAnHome(dir.path, deviceName: 'Computer');
     server = CompanionServer(
       home: home,
-      settings: Settings.load(home),
+      settings: Settings.load(home)..set('receive_dir', '${dir.path}/recv'),
       deviceName: 'Computer',
     );
   }
@@ -165,7 +165,9 @@ void main() {
     expect(node(id), isNull);
     expect(node(fresh), isNotNull);
     // The household list drops it too, and keeps the phone in use.
-    final household = (await server.snapshot())['household'] as Map;
+    final state = await server.snapshot();
+    expect(state['receive_dir'], '${dir.path}/recv');
+    final household = state['household'] as Map;
     final list = (household['devices'] as List).map((d) => (d as Map)['uid']);
     expect(list, contains(fresh));
     expect(list, isNot(contains(id)));

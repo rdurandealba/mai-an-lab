@@ -281,7 +281,7 @@ void main() {
     final home = MaiAnHome('${tmp.path}/home');
     srv = CompanionServer(
       home: home,
-      settings: Settings.load(home),
+      settings: Settings.load(home)..set('receive_dir', '${tmp.path}/recv'),
       port: 0,
       pin: '1234',
       trustLoopback: false,
@@ -607,6 +607,7 @@ void main() {
       await srv.updates.publish(writeApk('${tmp.path}/j.apk').path);
       final s = await srv.snapshot();
       expect((s['update'] as Map)['current'], isNotNull);
+      expect(s['receive_dir'], '${tmp.path}/recv');
       expect(
         (s['log'] as List).map((l) => (l as Map)['text']),
         contains(contains('Offering app')),
