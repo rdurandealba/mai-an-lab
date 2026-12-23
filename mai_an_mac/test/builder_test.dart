@@ -66,7 +66,7 @@ void main() {
     final home = MaiAnHome('${tmp.path}/home');
     srv = CompanionServer(
       home: home,
-      settings: Settings.load(home),
+      settings: Settings.load(home)..set('receive_dir', '${tmp.path}/recv'),
       port: 0,
       pin: '1234',
       trustLoopback: false,
@@ -126,6 +126,7 @@ echo "✓ Built build/app/outputs/flutter-apk/app-release.apk (9.1MB)"
       expect(srv.settings.get('build_last_ms'), isA<int>());
       final s = await srv.snapshot();
       expect((s['build'] as Map)['phase'], 'done');
+      expect(s['receive_dir'], '${tmp.path}/recv');
       expect(srv.updates.hold, isFalse);
     });
 
