@@ -293,6 +293,15 @@ echo so > ../app/android/app/src/main/jniLibs/arm64-v8a/libmaian_p2p.so
       expect(srv.builder.phase, 'cancelled');
     });
 
+    test('without one chosen, the app beside the checkout is found', () {
+      final app = Directory('${tmp.path}/repo/mai_an_flutter')
+        ..createSync(recursive: true);
+      final from = Directory('${tmp.path}/repo/mai_an_mac/cli')
+        ..createSync(recursive: true);
+      expect(guessFlutterProject(from.path), app.path);
+      expect(guessFlutterProject(from.parent.path), app.path);
+    });
+
     test('says when this computer lacks the signing key', () {
       final g = File('$project/android/app/build.gradle.kts');
       expect(AppBuilder.keyMissing(project), isFalse, reason: 'another app');
