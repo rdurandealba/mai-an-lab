@@ -1785,12 +1785,14 @@ void main() {
       var r = await fri('');
       expect(r.status, 200, reason: r.text);
       expect(r.json['name'], isNull);
-      if (!dylib.existsSync()) return; // no link library built
+      if (!dylib.existsSync()) return markTestSkipped('no libmaian_p2p');
       expect(r.json['available'], isNot(false), reason: r.text);
       expect(r.json['can_sign'], isTrue);
       expect(r.json['friends'], isEmpty);
       // The page never sees the endpoint's secret.
       expect(r.text, isNot(contains('${srv.settings.get('friend_secret')}')));
+      // Before the key is made, so a Companion without it writes nowhere.
+      expect(srv.downloadCredentialVault, same(vault));
       expect(vault.stored, isEmpty);
 
       r = await fri('name', {'name': '  The Mitsas  '});
@@ -1813,7 +1815,8 @@ void main() {
       'P1 persistent invites: create, list, regenerate, revoke, and diagnostics',
       () async {
         await srv.friends.tick();
-        if (!dylib.existsSync()) return; // no link library built
+        if (!dylib.existsSync()) return markTestSkipped('no libmaian_p2p');
+        expect(srv.downloadCredentialVault, same(vault)); // it makes the key
         var r = await fri('name', {'name': 'The Mitsas'});
         expect(r.status, 200, reason: r.text);
 
@@ -1860,7 +1863,7 @@ void main() {
     test('unpairing a device takes it off the friend roster', () async {
       await srv.friends.tick();
       final rt = srv.friends.runtime;
-      if (!dylib.existsSync()) return; // no link library built
+      if (!dylib.existsSync()) return markTestSkipped('no libmaian_p2p');
       expect(rt, isNotNull);
       rt!;
       rt.store.registerDevice('p1', key: 'ab' * 32, role: DeviceRole.phone);
@@ -1876,7 +1879,7 @@ void main() {
 
     test('song cards: inbox is empty, sending refuses in words', () async {
       await srv.friends.tick();
-      if (!dylib.existsSync()) return;
+      if (!dylib.existsSync()) return markTestSkipped('no libmaian_p2p');
       var r = await fri('inbox', {});
       expect(r.status, 200, reason: r.text);
       expect(r.json['inbox'], isEmpty);
@@ -1895,7 +1898,7 @@ void main() {
 
     test('shared playlists: empty lists, refusals in words', () async {
       await srv.friends.tick();
-      if (!dylib.existsSync()) return;
+      if (!dylib.existsSync()) return markTestSkipped('no libmaian_p2p');
       var r = await fri('shared', {});
       expect(r.status, 200, reason: r.text);
       expect(r.json['incoming'], isEmpty);
@@ -1922,7 +1925,7 @@ void main() {
       'listening along: the page player reports, refusals in words',
       () async {
         await srv.friends.tick();
-        if (!dylib.existsSync()) return;
+        if (!dylib.existsSync()) return markTestSkipped('no libmaian_p2p');
         var r = await fri('player', {
           'ref': 'song:999999',
           'pos': 1000,
@@ -2013,7 +2016,7 @@ void main() {
     test('friends\' keys are denied on the household tunnel', () async {
       await srv.friends.tick();
       final rt = srv.friends.runtime;
-      if (!dylib.existsSync()) return;
+      if (!dylib.existsSync()) return markTestSkipped('no libmaian_p2p');
       expect(rt, isNotNull);
       rt!;
       expect(srv.friends.deniedTunnelKeys, contains(rt.deviceKey));
