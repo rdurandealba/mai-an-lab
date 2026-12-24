@@ -60,22 +60,19 @@ jobs:
           done
           cd mai_an_flutter && "$RUN" --open flutter pub get --enforce-lockfile
 
-      # Side by side: ffmpeg, the link library (maian_p2p), and an iroh-relay
-      # for this machine.
-      - name: ffmpeg, the link library, a relay
-        timeout-minutes: 40
+      # Homebrew has no ready-made ffmpeg for Intel Macs; conda-forge has.
+      - name: ffmpeg
+        timeout-minutes: 6
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > "$RUNNER_TEMP/ffmpeg.log" 2>&1 & a=$!
-          maian_p2p/build.sh --mac > "$RUNNER_TEMP/library.log" 2>&1 & b=$!
-          cargo install -q iroh-relay --version 1.5.0 --locked --features server \
-            --root "$RUNNER_TEMP/relay" > "$RUNNER_TEMP/iroh-relay.log" 2>&1 & c=$!
-          code=0
-          wait $a || code=1; wait $b || code=1; wait $c || code=1
-          tail -n 5 "$RUNNER_TEMP"/{ffmpeg,library,iroh-relay}.log
-          test $code -eq 0
-          command -v ffmpeg ffprobe
-          test -x "$RUNNER_TEMP/relay/bin/iroh-relay"
-          git diff --exit-code
+          m="$RUNNER_TEMP/micromamba"
+          curl -fsSL --retry 3 -o "$m" https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
+          echo "0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324  $m" | shasum -a 256 -c -
+          chmod +x "$m"
+          "$m" create -y -q --no-rc -r "$RUNNER_TEMP/mamba" -p "$RUNNER_TEMP/ffmpeg" \
+            --override-channels -c conda-forge ffmpeg=9.1.0
+          for t in ffmpeg ffprobe; do ln -s "$RUNNER_TEMP/ffmpeg/bin/$t" /usr/local/bin/$t; done
+          ffprobe -version | head -1
+          ffmpeg -hide_banner -encoders 2>/dev/null | grep -E ' (aac|aac_at|flac) '
 
       - name: Analyze
         run: |
@@ -108,12 +105,30 @@ jobs:
           "$RUN" security find-generic-password -s "$KEYCHAIN_ITEM" >/dev/null
           security delete-generic-password -s "$KEYCHAIN_ITEM" >/dev/null
           absent
+
+      - name: The link library (maian_p2p) and a relay for this machine
+        timeout-minutes: 30
+        run: |
+          maian_p2p/build.sh --mac > "$RUNNER_TEMP/library.log" 2>&1 & a=$!
+          cargo install -q iroh-relay --version 1.5.0 --locked --features server \
+            --root "$RUNNER_TEMP/relay" > "$RUNNER_TEMP/iroh-relay.log" 2>&1 & b=$!
+          code=0
+          wait $a || code=1; wait $b || code=1
+          tail -n 5 "$RUNNER_TEMP/library.log" "$RUNNER_TEMP/iroh-relay.log" || true
+          test $code -eq 0
+          test -f maian_p2p/target/release/libmaian_p2p.dylib
+          test -x "$RUNNER_TEMP/relay/bin/iroh-relay"
+          git diff --exit-code
+
+      - name: Before the tests
+        id: ready
+        run: |
           mkdir -p ~/Music
           ls -1 ~/Music ~/Library/Application\ Support > "$RUNNER_TEMP/home-before"
           date '+%Y-%m-%d %H:%M:%S' > "$RUNNER_TEMP/tests-from"
 
       - name: Phone tests that start the Companion (5 files)
-        if: ${{ !cancelled() && steps.confined.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 20
         working-directory: mai_an_flutter
         run: |
@@ -122,7 +137,7 @@ jobs:
 
       # Its tunnel tests use the relay on this machine instead of n0's.
       - name: Phone remote link (the sixth file)
-        if: ${{ !cancelled() && steps.confined.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 10
         working-directory: mai_an_flutter
         run: |
@@ -137,7 +152,7 @@ jobs:
             --file-reporter "json:$RUNNER_TEMP/link.json" test/remote_link_interop_test.dart
 
       - name: Mac server tests, friends included
-        if: ${{ !cancelled() && steps.confined.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 15
         working-directory: mai_an_mac
         run: |
@@ -146,7 +161,7 @@ jobs:
             --file-reporter "json:$RUNNER_TEMP/server.json" test/server_test.dart
 
       - name: Mac tests that start or make a Companion
-        if: ${{ !cancelled() && steps.confined.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 20
         working-directory: mai_an_mac
         run: |
@@ -168,7 +183,7 @@ jobs:
 
       # The rest of this file looks phones up through n0, which is closed here.
       - name: Mac remote link, the tests that need no n0
-        if: ${{ !cancelled() && steps.confined.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 10
         working-directory: mai_an_mac
         run: |
@@ -178,7 +193,7 @@ jobs:
             test/remote_test.dart
 
       - name: Nothing left behind
-        if: ${{ !cancelled() && steps.confined.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 8
         run: |
           code=0
@@ -199,7 +214,7 @@ jobs:
           exit $code
 
       - name: Every test, by name
-        if: ${{ !cancelled() && steps.confined.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           code=0
           python3 "$SUMMARY" --must-run friends "$RUNNER_TEMP/server.json" || code=1
