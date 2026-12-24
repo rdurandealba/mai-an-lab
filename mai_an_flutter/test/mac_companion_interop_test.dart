@@ -75,7 +75,7 @@ class _Mac {
     final home = '$root/home', recv = '$root/recv';
     final proc = await Process.start('dart', [
       'run',
-      'cli/maian.dart',
+      'test/maian_without_keychain.dart',
       'serve',
       '--no-open',
       '--no-notify',
