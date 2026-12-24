@@ -10,6 +10,7 @@ import '../src/reports.dart';
 import '../src/server.dart';
 import '../src/ui_server.dart';
 import '../src/updates.dart';
+import 'helpers/memory_vault.dart';
 import 'updates_test.dart' show writeApk;
 
 /// Building the phone app from the page (with a fake `flutter`), and the
@@ -72,6 +73,7 @@ void main() {
       trustLoopback: false,
       beaconUdpPort: 0,
       beaconTargets: const [],
+      downloadCredentialVault: MemoryVault(),
     );
     srv.notifier = (_, _) {};
     await srv.start();
