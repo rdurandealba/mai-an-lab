@@ -81,7 +81,13 @@ Future<(Process, int, StringBuffer)> _serve(String home) async {
     if (out.toString().contains('Waiting for the phone')) break;
     await Future<void>.delayed(const Duration(milliseconds: 200));
   }
-  expect('$out', contains('Phone app from  $home-app\n'));
+  try {
+    expect('$out', contains('Received into   $home-recv\n'));
+    expect('$out', contains('Phone app from  $home-app\n'));
+  } catch (_) {
+    proc.kill(ProcessSignal.sigkill); // nobody else holds it yet
+    rethrow;
+  }
   final state = await _page(home, 'GET', '/api/state');
   return (proc, state['port']! as int, out);
 }
