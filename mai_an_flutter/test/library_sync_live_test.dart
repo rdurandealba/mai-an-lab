@@ -92,7 +92,7 @@ void main() {
     out.clear();
     proc = await Process.start('dart', [
       'run',
-      'cli/maian.dart',
+      'test/maian_without_keychain.dart',
       'serve',
       '--no-open',
       '--no-notify',
