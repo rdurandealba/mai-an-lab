@@ -20,8 +20,9 @@ concurrency:
 jobs:
   mac:
     name: isolated tests on macOS
-    runs-on: macos-26
-    timeout-minutes: 75
+    # Intel: GitHub had no Apple silicon Mac free in five attempts.
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -59,18 +60,22 @@ jobs:
           done
           cd mai_an_flutter && "$RUN" --open flutter pub get --enforce-lockfile
 
-      - name: ffmpeg
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg
-
-      - name: The link library (maian_p2p)
-        timeout-minutes: 25
-        run: maian_p2p/build.sh --mac && git diff --exit-code
-
-      - name: A relay for this machine (iroh-relay)
-        timeout-minutes: 20
+      # Side by side: ffmpeg, the link library (maian_p2p), and an iroh-relay
+      # for this machine.
+      - name: ffmpeg, the link library, a relay
+        timeout-minutes: 40
         run: |
-          cargo install -q iroh-relay --version 1.5.0 --locked --features server --root "$RUNNER_TEMP/relay"
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install -q ffmpeg > "$RUNNER_TEMP/ffmpeg.log" 2>&1 & a=$!
+          maian_p2p/build.sh --mac > "$RUNNER_TEMP/library.log" 2>&1 & b=$!
+          cargo install -q iroh-relay --version 1.5.0 --locked --features server \
+            --root "$RUNNER_TEMP/relay" > "$RUNNER_TEMP/iroh-relay.log" 2>&1 & c=$!
+          code=0
+          wait $a || code=1; wait $b || code=1; wait $c || code=1
+          tail -n 5 "$RUNNER_TEMP"/{ffmpeg,library,iroh-relay}.log
+          test $code -eq 0
+          command -v ffmpeg ffprobe
           test -x "$RUNNER_TEMP/relay/bin/iroh-relay"
+          git diff --exit-code
 
       - name: Analyze
         run: |
