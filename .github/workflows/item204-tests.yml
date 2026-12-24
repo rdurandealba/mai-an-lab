@@ -106,6 +106,43 @@ jobs:
           security delete-generic-password -s "$KEYCHAIN_ITEM" >/dev/null
           absent
 
+      # Needs no library, so it runs first. Then the same file as upstream has
+      # it, for comparison: does it fail alike, and does a Companion with no
+      # vault of its own show up in the log as asking for the Keychain?
+      - name: The Search page in Chrome, here and upstream
+        timeout-minutes: 8
+        env:
+          UPSTREAM: db0670ed4ca80fd66e9a5ec0227d28c565ab8ce3
+        run: |
+          git fetch -q --depth 1 origin "$UPSTREAM"
+          git worktree add -q --detach "$RUNNER_TEMP/upstream" FETCH_HEAD
+          (cd "$RUNNER_TEMP/upstream/mai_an_mac" && "$RUN" --open dart pub get --enforce-lockfile >/dev/null)
+          # Chrome's own sandbox can't start inside this one.
+          printf '#!/bin/sh\nexec "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --no-sandbox --use-mock-keychain "$@"\n' > "$RUNNER_TEMP/chrome"
+          chmod +x "$RUNNER_TEMP/chrome"
+          page() { # folder, report
+            date '+%Y-%m-%d %H:%M:%S' > "$RUNNER_TEMP/page-from"
+            (cd "$1/mai_an_mac" && "$RUN" MAIAN_TEST_CHROME="$RUNNER_TEMP/chrome" \
+              dart test --reporter expanded --file-reporter "json:$RUNNER_TEMP/$2.json" \
+              test/page_search_browser_test.dart) || return 1
+          }
+          keychain() {
+            sleep 3
+            echo "Processes that asked for the Keychain service:"
+            sudo log show --style compact --start "$(cat "$RUNNER_TEMP/page-from")" \
+              --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "SecurityServer"' 2>/dev/null \
+              | grep -oE 'Sandbox: .*' | sed -E 's/\([0-9]+\)//' | sort | uniq -c || true
+          }
+          code=0
+          echo "=== this branch"; page "$PWD" page || code=1
+          keychain
+          if security find-generic-password -s "$KEYCHAIN_ITEM" >/dev/null 2>&1; then echo "FAIL: wrote to the login Keychain"; code=1; fi
+          echo "=== upstream, unchanged"; page "$RUNNER_TEMP/upstream" page-upstream || echo "(upstream's own test fails)"
+          keychain
+          while security delete-generic-password -s "$KEYCHAIN_ITEM" >/dev/null 2>&1; do echo "removed a login upstream's test wrote"; done
+          git worktree remove --force "$RUNNER_TEMP/upstream"
+          exit $code
+
       - name: The link library (maian_p2p) and a relay for this machine
         timeout-minutes: 30
         run: |
@@ -165,11 +202,7 @@ jobs:
         timeout-minutes: 20
         working-directory: mai_an_mac
         run: |
-          # Chrome's own sandbox can't start inside this one.
-          printf '#!/bin/sh\nexec "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --no-sandbox --use-mock-keychain "$@"\n' > "$RUNNER_TEMP/chrome"
-          chmod +x "$RUNNER_TEMP/chrome"
-          "$RUN" MAIAN_TEST_CHROME="$RUNNER_TEMP/chrome" \
-            dart test --reporter expanded --file-reporter "json:$RUNNER_TEMP/mac.json" \
+          "$RUN" dart test --reporter expanded --file-reporter "json:$RUNNER_TEMP/mac.json" \
             test/one_companion_test.dart test/stops_test.dart \
             test/without_keychain_test.dart test/download_credentials_test.dart \
             test/aoa_mux_test.dart test/builder_test.dart test/connected_test.dart \
@@ -177,8 +210,7 @@ jobs:
             test/forget_device_test.dart test/hub_hide_test.dart \
             test/link_protocol_test.dart test/live_test.dart \
             test/low_power_test.dart test/mcp_test.dart test/notices_test.dart \
-            test/page_access_test.dart test/page_search_browser_test.dart \
-            test/peers_test.dart test/rpc_test.dart test/store_test.dart \
+            test/page_access_test.dart test/peers_test.dart test/rpc_test.dart test/store_test.dart \
             test/sync_link_test.dart test/ui_modules_test.dart test/updates_test.dart
 
       # The rest of this file looks phones up through n0, which is closed here.
@@ -207,10 +239,10 @@ jobs:
           done
           if pgrep -fl 'maian(_without_keychain)?\.dart|iroh-relay'; then echo "FAIL: still running"; code=1; else echo "No Companion left running"; fi
           git status --short
-          echo "--- what the confinement saw (count, process, what)"
+          echo "--- what the confinement saw (count, minute, process, what)"
           sudo log show --style compact --start "$(cat "$RUNNER_TEMP/tests-from")" \
             --predicate 'sender == "Sandbox" AND (eventMessage CONTAINS "network-outbound" OR eventMessage CONTAINS "SecurityServer")' 2>/dev/null \
-            | grep -oE 'Sandbox: .*' | sed -E 's/^Sandbox: //; s/\([0-9]+\)//' | sort | uniq -c | sort -rn | head -60 || true
+            | grep 'Sandbox: ' | sed -E 's/^[^ ]+ ([0-9]+:[0-9]+):.*Sandbox: /\1 /; s/\([0-9]+\)//' | sort | uniq -c | head -80 || true
           exit $code
 
       - name: Every test, by name
@@ -218,5 +250,5 @@ jobs:
         run: |
           code=0
           python3 "$SUMMARY" --must-run friends "$RUNNER_TEMP/server.json" || code=1
-          python3 "$SUMMARY" "$RUNNER_TEMP"/{phone,link,mac,remote}.json || code=1
+          python3 "$SUMMARY" "$RUNNER_TEMP"/{page,phone,link,mac,remote}.json || code=1
           exit $code
