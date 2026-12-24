@@ -113,8 +113,13 @@ class _Mac {
       }
       started.completeError(StateError('maian did not start:\n$out'));
     }());
-    await started.future;
-    expect('$out', contains('Phone app from  $root/app\n'));
+    try {
+      await started.future;
+      expect('$out', contains('Phone app from  $root/app\n'));
+    } catch (_) {
+      proc.kill(ProcessSignal.sigkill); // nobody else holds it yet
+      rethrow;
+    }
     final uiPort = int.parse(File('$home/ui.port').readAsStringSync());
     final http = HttpClient();
     final req = await http.getUrl(
