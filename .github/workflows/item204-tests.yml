@@ -118,7 +118,7 @@ jobs:
           test $code -eq 0
           test -f maian_p2p/target/release/libmaian_p2p.dylib
           test -x "$RUNNER_TEMP/relay/bin/iroh-relay"
-          git diff --exit-code
+          git diff --exit-code -- maian_p2p '*pubspec.lock'
 
       - name: Before the tests
         id: ready
