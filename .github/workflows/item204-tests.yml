@@ -106,9 +106,10 @@ jobs:
           security delete-generic-password -s "$KEYCHAIN_ITEM" >/dev/null
           absent
 
-      # Needs no library, so it runs first. Then the same file as upstream has
-      # it, for comparison: does it fail alike, and does a Companion with no
-      # vault of its own show up in the log as asking for the Keychain?
+      # This test fails upstream too (it clicks "Upcoming", a placeholder that
+      # is always off), so it must fail here at the same point and no other.
+      # It starts two Companions first: none here may ask for the Keychain,
+      # and upstream's, which have no vault, show that the log would tell.
       - name: The Search page in Chrome, here and upstream
         timeout-minutes: 8
         env:
@@ -126,21 +127,26 @@ jobs:
               dart test --reporter expanded --file-reporter "json:$RUNNER_TEMP/$2.json" \
               test/page_search_browser_test.dart) || return 1
           }
-          keychain() {
+          asked() { # which processes asked for the Keychain service
             sleep 3
-            echo "Processes that asked for the Keychain service:"
             sudo log show --style compact --start "$(cat "$RUNNER_TEMP/page-from")" \
               --predicate 'sender == "Sandbox" AND eventMessage CONTAINS "SecurityServer"' 2>/dev/null \
               | grep -oE 'Sandbox: .*' | sed -E 's/\([0-9]+\)//' | sort | uniq -c || true
           }
+          where() { grep -oE 'Page never satisfied .*' "$RUNNER_TEMP/$1.json" | sed 's/","stackTrace.*//' | head -1 || true; }
           code=0
-          echo "=== this branch"; page "$PWD" page || code=1
-          keychain
+          echo "=== this branch"; page "$PWD" page || true
+          asked | tee "$RUNNER_TEMP/asked-here"
           if security find-generic-password -s "$KEYCHAIN_ITEM" >/dev/null 2>&1; then echo "FAIL: wrote to the login Keychain"; code=1; fi
-          echo "=== upstream, unchanged"; page "$RUNNER_TEMP/upstream" page-upstream || echo "(upstream's own test fails)"
-          keychain
+          echo "=== upstream, unchanged"; page "$RUNNER_TEMP/upstream" page-upstream || true
+          asked | tee "$RUNNER_TEMP/asked-upstream"
           while security delete-generic-password -s "$KEYCHAIN_ITEM" >/dev/null 2>&1; do echo "removed a login upstream's test wrote"; done
           git worktree remove --force "$RUNNER_TEMP/upstream"
+          echo "=== compared"
+          echo "here:     $(where page)"; echo "upstream: $(where page-upstream)"
+          if [ -z "$(where page)" ] || [ "$(where page)" != "$(where page-upstream)" ]; then echo "FAIL: not the same failure"; code=1; fi
+          if grep -q dart "$RUNNER_TEMP/asked-here"; then echo "FAIL: a Companion asked for the Keychain"; code=1; fi
+          if ! grep -q dart "$RUNNER_TEMP/asked-upstream"; then echo "FAIL: the log did not catch upstream's Companion"; code=1; fi
           exit $code
 
       - name: The link library (maian_p2p) and a relay for this machine
