@@ -743,6 +743,7 @@ void main() {
         port: 0,
         beaconUdpPort: 0,
         beaconTargets: const [],
+        downloadCredentialVault: _MemoryVault(),
       );
       await s.start();
       final r = await call(
@@ -979,6 +980,7 @@ void main() {
           settings: Settings.load(MaiAnHome('${tmp.path}/home')),
           port: 0,
           beaconUdpPort: 0,
+          downloadCredentialVault: _MemoryVault(),
         );
         reloaded.cache.load();
         expect(reloaded.cache.get('/p/a.wav'), isNotNull);
@@ -1389,6 +1391,7 @@ void main() {
           trustLoopback: false,
           beaconUdpPort: 0,
           beaconTargets: const [],
+          downloadCredentialVault: _MemoryVault(),
         );
         await broken.start();
         addTearDown(broken.stop);
@@ -1688,6 +1691,7 @@ void main() {
         settings: Settings.load(MaiAnHome('${tmp.path}/home')),
         port: 0,
         beaconUdpPort: 0,
+        downloadCredentialVault: _MemoryVault(),
       );
       again.queue.load();
       expect(again.queue.items, hasLength(1));

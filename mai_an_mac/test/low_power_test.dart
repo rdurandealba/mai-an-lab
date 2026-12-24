@@ -15,6 +15,7 @@ import '../src/download_jobs_page.dart';
 import '../src/ffmpeg.dart';
 import '../src/home.dart';
 import '../src/server.dart';
+import 'helpers/memory_vault.dart';
 
 void main() {
   late Directory tmp;
@@ -33,6 +34,7 @@ void main() {
       beaconUdpPort: 0,
       beaconTargets: const [],
       ffmpeg: ffmpeg,
+      downloadCredentialVault: MemoryVault(),
     )..notifier = (_, _) {};
     await s.start();
     addTearDown(s.stop);

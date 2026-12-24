@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 import '../src/device_keys.dart';
 import '../src/home.dart';
 import '../src/server.dart';
+import 'helpers/memory_vault.dart';
 
 void main() {
   late Directory dir;
@@ -21,6 +22,7 @@ void main() {
       home: home,
       settings: Settings.load(home)..set('receive_dir', '${dir.path}/recv'),
       deviceName: 'Computer',
+      downloadCredentialVault: MemoryVault(),
     );
   }
 
