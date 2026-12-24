@@ -79,13 +79,15 @@ jobs:
           (cd mai_an_mac && "$RUN" --open dart analyze --fatal-infos)
           cd mai_an_flutter
           "$RUN" --open dart analyze --fatal-infos $PHONE_FILES test/remote_link_interop_test.dart
-          "$RUN" --open dart format --output=none --set-exit-if-changed test/remote_link_interop_test.dart
+          "$RUN" --open dart format --output=none --set-exit-if-changed \
+            test/remote_link_interop_test.dart test/song_request_live_test.dart
 
       # Build hooks may download SQLite, so they run before the confinement.
       # No test has this name: the files load and nothing in them runs.
       - name: Warm up
         run: |
-          (cd mai_an_mac && "$RUN" --open dart run test/maian_without_keychain.dart --version)
+          (cd mai_an_mac && "$RUN" --open dart run test/maian_without_keychain.dart --version
+            "$RUN" --open dart run cli/maian.dart --version)
           cd mai_an_flutter
           code=0
           "$RUN" --open flutter test --no-pub --plain-name 'no test is called this' $PHONE_FILES || code=$?
@@ -203,14 +205,22 @@ jobs:
           "$RUN" dart test -j 1 --reporter expanded \
             --file-reporter "json:$RUNNER_TEMP/server.json" test/server_test.dart
 
-      - name: Mac tests that start or make a Companion
+      # Each starts `dart run` several times within 30 s: nothing beside them.
+      - name: Mac tests that start the Companion as a program, and the vaults
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 10
+        working-directory: mai_an_mac
+        run: |
+          "$RUN" dart test -j 1 --reporter expanded --file-reporter "json:$RUNNER_TEMP/program.json" \
+            test/one_companion_test.dart test/stops_test.dart \
+            test/without_keychain_test.dart test/download_credentials_test.dart
+
+      - name: Mac tests that make a Companion
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         timeout-minutes: 20
         working-directory: mai_an_mac
         run: |
           "$RUN" dart test --reporter expanded --file-reporter "json:$RUNNER_TEMP/mac.json" \
-            test/one_companion_test.dart test/stops_test.dart \
-            test/without_keychain_test.dart test/download_credentials_test.dart \
             test/aoa_mux_test.dart test/builder_test.dart test/connected_test.dart \
             test/device_format_sync_test.dart test/first_run_test.dart \
             test/forget_device_test.dart test/hub_hide_test.dart \
@@ -229,6 +239,18 @@ jobs:
             dart test --reporter expanded --file-reporter "json:$RUNNER_TEMP/remote.json" \
             --name 'nothing listens remotely|enroll needs the token|codes that are not ours|self-hosted relay' \
             test/remote_test.dart
+
+      # Both failed once on a slow Mac (run 51537398211).
+      - name: Three more times, the two files that depend on timing
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 12
+        run: |
+          code=0
+          for i in 1 2 3; do
+            (cd mai_an_flutter && "$RUN" flutter test --no-pub -j 1 --reporter expanded test/song_request_live_test.dart) || code=1
+            (cd mai_an_mac && "$RUN" dart test -j 1 --reporter expanded test/stops_test.dart) || code=1
+          done
+          exit $code
 
       - name: Nothing left behind
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
@@ -256,5 +278,5 @@ jobs:
         run: |
           code=0
           python3 "$SUMMARY" --must-run friends "$RUNNER_TEMP/server.json" || code=1
-          python3 "$SUMMARY" "$RUNNER_TEMP"/{page,phone,link,mac,remote}.json || code=1
+          python3 "$SUMMARY" "$RUNNER_TEMP"/{page,phone,link,program,mac,remote}.json || code=1
           exit $code
