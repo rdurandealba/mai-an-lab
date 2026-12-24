@@ -279,15 +279,20 @@ void main() {
               kept.listSync(recursive: true).whereType<File>().isNotEmpty,
           reason: 'Keep on this phone brought nothing:\n$out',
         );
+        // The file is there before its row, and fillKeep doesn't wait for a
+        // fill already running.
+        Future<int> keptHere() => count(
+          'SELECT COUNT(*) FROM files f JOIN songs s ON s.id = f.song_id '
+          "WHERE s.uid = '$uid' AND COALESCE(f.origin, '') != 'mirror'",
+        );
+        final filing = Stopwatch()..start();
+        while (await keptHere() == 0 &&
+            filing.elapsed < const Duration(seconds: 20)) {
+          await Future<void>.delayed(const Duration(milliseconds: 25));
+        }
         await m.fillKeep();
         expect(host.q.items, isEmpty, reason: 'still no transfer');
-        expect(
-          await count(
-            'SELECT COUNT(*) FROM files f JOIN songs s ON s.id = f.song_id '
-            "WHERE s.uid = '$uid' AND COALESCE(f.origin, '') != 'mirror'",
-          ),
-          1,
-        );
+        expect(await keptHere(), 1);
         // No analysis ran on the phone for it, and the Mac's own is untouched.
         expect(await count('SELECT COUNT(*) FROM song_features'), 0);
         expect(onMac.readAsBytesSync(), macBytes);
