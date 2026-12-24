@@ -51,7 +51,7 @@ Future<Map<String, Object?>> _page(
 Future<(Process, int, StringBuffer)> _serve(String home) async {
   final proc = await Process.start('dart', [
     'run',
-    'cli/maian.dart',
+    'test/maian_without_keychain.dart',
     'serve',
     '--no-open',
     '--no-notify',
@@ -68,6 +68,11 @@ Future<(Process, int, StringBuffer)> _serve(String home) async {
     '4821',
     '--home',
     home,
+    '--receive-dir',
+    '$home-recv',
+    // Not this checkout's app: the state reads android/key.properties.
+    '--flutter-project',
+    '$home-app',
   ], workingDirectory: '../mai_an_mac');
   final out = StringBuffer();
   proc.stdout.transform(utf8.decoder).listen(out.write);
@@ -75,6 +80,13 @@ Future<(Process, int, StringBuffer)> _serve(String home) async {
   for (var i = 0; i < 300; i++) {
     if (out.toString().contains('Waiting for the phone')) break;
     await Future<void>.delayed(const Duration(milliseconds: 200));
+  }
+  try {
+    expect('$out', contains('Received into   $home-recv\n'));
+    expect('$out', contains('Phone app from  $home-app\n'));
+  } catch (_) {
+    proc.kill(ProcessSignal.sigkill); // nobody else holds it yet
+    rethrow;
   }
   final state = await _page(home, 'GET', '/api/state');
   return (proc, state['port']! as int, out);
