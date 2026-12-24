@@ -522,7 +522,8 @@ void main() {
         'searchBox',
       );
       await browser.click('#searchSrc');
-      await browser.click('.src-pop .mi:last-child');
+      // Soulseek: the last entry, Upcoming, is a placeholder that stays off.
+      await browser.click('.src-pop .mi:not(.soon):has(.src-dot)');
       await browser.waitFor(
         "document.querySelector('#searchBox')?.dataset.src === 'soulseek'",
       );
